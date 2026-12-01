@@ -243,6 +243,26 @@ Switch najdeš v **Settings → Devices & Services → S-charge Wallbox → Conf
 
 ### Připojení wallboxu (Wi-Fi / BLE most / Vypnuto)
 
+**Proč BLE most:** Wi-Fi wallboxu je nespolehlivá (spojení padá zhruba 1× za hodinu,
+občas wallbox ze sítě vypadne úplně). Wallbox ale umí i **Bluetooth LE** se stejným
+protokolem jako aplikace S-charge. Od 1.1.0 proto integrace umí brát wallbox přes
+**dotykový displej s ESP32-S3**, který visí u wallboxu, drží s ním BLE spojení a vše
+předává po své Wi-Fi přes MQTT. Automatizace, dashboardy ani `entity_id` se nemění —
+mění se jen cesta, kudy data tečou.
+
+![Displej u wallboxu (ukázkový režim): výroba FVE, baterie domu a auta, nabíjení s grafem proti výrobě, režimy nabíjení](docs/img/displej-u-wallboxu.jpg)
+
+*Displej u wallboxu (ESP32-S3, 3,5" dotyk, ukázkový režim): nahoře výroba FVE, předpověď, baterie domu a auta;
+uprostřed nabíjení konektoru 1 s grafem (zelená = auto, žlutá = výroba FVE); dole režimy nabíjení a zámek proti
+náhodnému dotyku. Na displeji lze nabíjení i spustit/zastavit (s potvrzením).*
+
+```
+                 ┌─────────────── Wi-Fi přímo (wifi) ───────────────┐
+wallbox S-charge ┤                                                  ├─ HA: integrace scharge
+                 └── BLE ── displej ESP32-S3 ── Wi-Fi ── MQTT ──────┘     (stejné entity)
+                         (BLE most, ble)            Mosquitto
+```
+
 Select **„Připojení wallboxu“** (od 1.1.0, kategorie CONFIG) je **jediný zdroj pravdy**
 o tom, kudy HA s wallboxem mluví — i pro displej s BLE mostem:
 
@@ -288,8 +308,8 @@ data:
   wallboxu hlídá displej a hlásí ho přes `avail`);
 - Start i nastavení proudu posílají `current/set` s proudem z HA (= `Authorize Start`,
   **zakládá session**, stejně jako po Wi-Fi); Stop posílá `charging/set OFF`;
-- po startu HA jsou entity až do první zprávy `dev` (nejvýš ~1 min) nedostupné a
-  stav konektorů je `unknown`, dokud displej nepošle `c1`/`c2` (posílá je při změně).
+- po startu HA jsou entity až do první zprávy od displeje (nejvýš ~1 min) nedostupné;
+  displej posílá `c1`/`c2` při změně a od firmwaru 0.1.9 i periodicky á 60 s.
 
 #### Zámek a Plug-and-Charge (od v0.7.0)
 
