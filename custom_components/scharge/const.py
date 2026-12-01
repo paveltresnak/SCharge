@@ -73,3 +73,11 @@ DEFAULT_MQTT_PREFIX = "wallboxdisplej"
 # Jak dlouho čekat na `last_cmd` displeje: displej čeká na ACK wallboxu 5 s,
 # zbytek je rezerva na jeho frontu a cestu přes broker.
 BLE_CMD_TIMEOUT = 12.0
+
+# Stáří dat v režimu BLE, po kterém jsou entity `unavailable` (displej nebo
+# broker „zamrzl“ a retained `status`/`avail` zůstaly `online`).
+# Nemůže to být WATCHDOG_STALE (60 s): bez auta displej posílá c1/c2 jen při
+# změně a jediné pravidelné zprávy jsou `avail` a `dev` á 60 s — 60s práh by
+# na jejich zpoždění kmital. 150 s = jedna ztracená periodická zpráva + rezerva.
+# Čerstvost samotných dat wallboxu (do 60 s) hlídá displej: jinak pošle avail=offline.
+BLE_STALE = 150.0
