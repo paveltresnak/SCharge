@@ -56,3 +56,20 @@ ACTION_LOAD_BALANCE = "LoadBalance"
 ACTION_ELECTRONIC_LOCK = "ElectronicLock"
 ACTION_PNC_SET = "PnCSet"
 ACTION_GET_RECORD = "GetRecord"
+
+# ─── Připojení wallboxu (Wi-Fi přímo / BLE most přes MQTT displeje / Vypnuto) ──
+# Ukládá se do entry.options; po upgradu bez uložené volby platí MODE_WIFI.
+CONF_CONNECTION = "connection"              # aktuální režim
+CONF_CONNECTION_LAST = "connection_last"    # poslední režim jiný než `off`
+CONF_MQTT_PREFIX = "mqtt_prefix"            # prefix MQTT témat displeje
+
+MODE_WIFI = "wifi"
+MODE_BLE = "ble"
+MODE_OFF = "off"
+CONNECTION_MODES = [MODE_WIFI, MODE_BLE, MODE_OFF]
+
+DEFAULT_MQTT_PREFIX = "wallboxdisplej"
+
+# Jak dlouho čekat na `last_cmd` displeje: displej čeká na ACK wallboxu 5 s,
+# zbytek je rezerva na jeho frontu a cestu přes broker.
+BLE_CMD_TIMEOUT = 12.0
