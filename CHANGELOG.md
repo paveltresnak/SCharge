@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 Format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [1.1.0] — <datum vydání>
+## [1.1.0] — 2026-12-01
 
 Wallbox jde nově připojit i přes **BLE most** — displej ESP32-S3, který
 s wallboxem mluví po Bluetooth a s HA přes MQTT. **Bez změn entit – stačí
