@@ -19,5 +19,31 @@
         "abort": {
             "already_configured": "Tento wallbox je již nakonfigurován."
         }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "title": "Nastavení BLE mostu",
+                "description": "Režim „BLE most (displej)“ bere data i příkazy přes MQTT displeje. Potřebuje integraci MQTT. Režim se volí entitou „Připojení wallboxu“.",
+                "data": {
+                    "mqtt_prefix": "Prefix MQTT témat displeje (výchozí wallboxdisplej)"
+                }
+            }
+        },
+        "error": {
+            "invalid_prefix": "Neplatný prefix: 1–64 znaků, jen písmena, číslice, _ a -, úrovně oddělené /"
+        }
+    },
+    "entity": {
+        "select": {
+            "connection": {
+                "name": "Připojení wallboxu",
+                "state": {
+                    "wifi": "Wi-Fi přímo",
+                    "ble": "BLE most (displej)",
+                    "off": "Vypnuto"
+                }
+            }
+        }
     }
 }

@@ -22,7 +22,31 @@
             "already_configured": "This wallbox is already configured."
         }
     },
+    "options": {
+        "step": {
+            "init": {
+                "title": "BLE bridge settings",
+                "description": "The \"BLE bridge (display)\" mode takes data and commands over the display's MQTT. It needs the MQTT integration. The mode is chosen with the \"Wallbox connection\" entity.",
+                "data": {
+                    "mqtt_prefix": "Display MQTT topic prefix (default wallboxdisplej)"
+                }
+            }
+        },
+        "error": {
+            "invalid_prefix": "Invalid prefix: 1–64 characters, letters, digits, _ and - only, levels separated by /"
+        }
+    },
     "entity": {
+        "select": {
+            "connection": {
+                "name": "Wallbox connection",
+                "state": {
+                    "wifi": "Wi-Fi direct",
+                    "ble": "BLE bridge (display)",
+                    "off": "Off"
+                }
+            }
+        },
         "sensor": {
             "c_1_voltage": {"name": "Connector 1 Voltage"},
             "c_1_current": {"name": "Connector 1 Current"},

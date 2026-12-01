@@ -1,10 +1,11 @@
 {
     "domain": "scharge",
     "name": "S-charge Wallbox",
-    "version": "1.0.1",
+    "version": "1.1.0",
     "documentation": "https://github.com/paveltresnak/SCharge",
     "issue_tracker": "https://github.com/paveltresnak/SCharge/issues",
     "dependencies": [],
+    "after_dependencies": ["mqtt"],
     "requirements": ["websockets>=12.0"],
     "codeowners": ["@paveltresnak"],
     "iot_class": "local_push",

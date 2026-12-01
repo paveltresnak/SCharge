@@ -7,19 +7,22 @@ import voluptuous as vol
 
 from homeassistant import config_entries
 from homeassistant.const import CONF_HOST
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResult
 
 from .const import (
     CONF_BROADCAST_ADDR,
     CONF_BROADCAST_PORT,
+    CONF_MQTT_PREFIX,
     CONF_SERIAL,
     CONF_WS_PORT,
     DEFAULT_BROADCAST_ADDR,
     DEFAULT_BROADCAST_PORT,
+    DEFAULT_MQTT_PREFIX,
     DEFAULT_WS_PORT,
     DOMAIN,
 )
+from .mqtt_map import valid_prefix
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -78,6 +81,11 @@ class SchargeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     VERSION = 1
 
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry) -> "SchargeOptionsFlow":
+        return SchargeOptionsFlow()
+
     async def async_step_user(self, user_input: dict | None = None) -> FlowResult:
         """Handle initial user step."""
         errors: dict[str, str] = {}
@@ -117,5 +125,35 @@ class SchargeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="user",
             data_schema=STEP_USER_SCHEMA,
+            errors=errors,
+        )
+
+
+class SchargeOptionsFlow(config_entries.OptionsFlow):
+    """Nastavení BLE mostu: prefix MQTT témat displeje.
+
+    Režim připojení se tu nenastavuje (to dělá select „Připojení wallboxu“),
+    ale v options je uložený — při uložení se musí zachovat.
+    """
+
+    async def async_step_init(self, user_input: dict | None = None) -> FlowResult:
+        errors: dict[str, str] = {}
+        options = dict(self.config_entry.options)
+        current = options.get(CONF_MQTT_PREFIX) or DEFAULT_MQTT_PREFIX
+
+        if user_input is not None:
+            prefix = str(user_input.get(CONF_MQTT_PREFIX, "")).strip()
+            if not valid_prefix(prefix):
+                errors[CONF_MQTT_PREFIX] = "invalid_prefix"
+            else:
+                return self.async_create_entry(
+                    data={**options, CONF_MQTT_PREFIX: prefix})
+            current = prefix
+
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema({
+                vol.Required(CONF_MQTT_PREFIX, default=current): str,
+            }),
             errors=errors,
         )

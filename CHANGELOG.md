@@ -5,6 +5,60 @@ All notable changes to this project will be documented in this file.
 Format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] — <datum vydání>
+
+Wallbox jde nově připojit i přes **BLE most** — displej ESP32-S3, který
+s wallboxem mluví po Bluetooth a s HA přes MQTT. **Bez změn entit – stačí
+aktualizovat a restartovat.** Kdo BLE most nepoužívá, nepozná rozdíl:
+výchozí volba je Wi-Fi přímo a MQTT není potřeba.
+
+### Added — select „Připojení wallboxu“
+
+Volby **Wi-Fi přímo** (`wifi`, dosavadní chování), **BLE most (displej)**
+(`ble`) a **Vypnuto** (`off`, wallbox volný pro mobilní aplikaci). Pro
+automatizace se používají klíče `wifi` / `ble` / `off`.
+
+### Added — BLE most přes MQTT displeje
+
+V režimu `ble` neběží WS server ani UDP broadcast (port 41515 je volný); data
+i příkazy jdou přes témata displeje (`<prefix>/wallbox/c1`, `c2`, `dev`,
+`…/set`), výsledek příkazu se bere z `last_cmd` (čeká se nejvýš 12 s; cizí
+nebo retained `last_cmd` se za potvrzení nebere). Všechny entity fungují jako
+po Wi-Fi, včetně pravidel přepínače nabíjení. Používá vestavěnou integraci
+MQTT, jen volitelně — bez ní běží Wi-Fi jako dřív a volba BLE skončí chybou.
+Entity jsou `unavailable`, když displej hlásí `offline`, wallbox `avail`
+`offline`, nebo od displeje 150 s nic nepřišlo (i když retained stav tvrdí
+`online` — ochrana proti „zamrzlému“ mostu jako u mrtvého linku z 1.0.0).
+
+### Added — nastavení integrace s prefixem MQTT témat
+
+*Configure* u integrace: prefix témat displeje (výchozí `wallboxdisplej`).
+Změna prefixu integraci znovu načte; změna režimu ne.
+
+### Changed — select je jediný zdroj pravdy i pro displej
+
+Integrace **vždy vynucuje** `release` displeje podle volby: `wifi` a `off` →
+`<prefix>/release/set = ON` (displej pustí BLE, wallbox se vrátí na Wi-Fi),
+`ble` → `OFF`. Posílá ho (QoS 1, bez retain) při změně volby, **při startu
+integrace / HA**, pokaždé když displej přejde na `status = online` a když
+retained `release/state` volbě neodpovídá. Bez integrace MQTT se v režimu
+`wifi`/`off` nic neposílá.
+
+> Odchylka od původního plánu 1.1.0: ten posílal `release/set` jen při
+> přechodu z/do BLE a při startu HA ho nevynucoval. Změněno na žádost, aby
+> všechna zařízení spolupracovala a displej nikdy nedržel BLE, když HA jede
+> po Wi-Fi (Wi-Fi a BLE wallboxu se vylučují).
+
+### Changed — režim připojení se pamatuje i přes restart HA
+
+Volba (včetně Vypnuto) se ukládá do nastavení integrace. Dřív se „Můstek HA“
+po restartu vždy vrátil na `on`.
+
+### Changed — „Můstek HA“ řídí totéž co select
+
+`switch.wallbox_s_charge_bridge` zůstává (stejné `unique_id`): `off` = Vypnuto,
+`on` = poslední zvolené připojení (Wi-Fi nebo BLE most).
+
 ## [1.0.1] — 2026-10-10
 
 Opravná verze po třech měsících ostrého provozu. Bez změn entit a nastavení,

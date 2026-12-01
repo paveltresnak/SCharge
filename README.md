@@ -56,6 +56,8 @@ z HA strany. Není potřeba žádný cloud, BLE ani externí hardware.
 - Home Assistant Container / OS / Supervised (network_mode: host — výchozí)
 - Python `websockets>=12.0` (automaticky nainstaluje HA)
 - Wallbox + HA na stejné L2 broadcast doméně (UDP discovery)
+- Jen pro volitelný **BLE most** (od 1.1.0): integrace MQTT v HA a displej s BLE mostem
+  (viz [Připojení wallboxu](#připojení-wallboxu-wi-fi--ble-most--vypnuto))
 
 ## Poskytované entity
 
@@ -212,7 +214,7 @@ přepojování kabelu. **Ale jen když auto nabíjení přijme.**
 
 | Entity | Stavy | Popis |
 |---|---|---|
-| `switch.wallbox_s_charge_bridge` (CS: „Můstek HA", EN: „Bridge") | `on` *(default)* / `off` | Vypni, když se chceš připojit na wallbox přes mobilní aplikaci S-charge. |
+| `switch.wallbox_s_charge_bridge` (CS: „Můstek HA", EN: „Bridge") | `on` *(default)* / `off` | Vypni, když se chceš připojit na wallbox přes mobilní aplikaci S-charge. Od 1.1.0 zkratka k selectu „Připojení wallboxu“: `off` = Vypnuto, `on` = poslední zvolené připojení. |
 | `switch...zamek_konektor_{1,2}` (CS) / `switch...connector_{1,2}_lock` (EN) | `on` = **zamčeno** | Elektronická západka konektoru. Nahrazuje dvojici tlačítek *Lock* / *Unlock* jedním přepínačem. |
 | `switch...plug_and_charge_konektor_{1,2}` (CS) / `..._plug_and_charge` (EN) | `on` = **bez autorizace** | Plug-and-Charge. `on` = po zapojení se nabíjení rozjede samo; `off` = nabíjej jen na povel z HA. Nahrazuje *PnC open* / *PnC close*. |
 | `switch...nabijeni_konektor_{1,2}` (CS) / `switch...connector_{1,2}_charging` (EN) | `on` / `off` | Start/stop nabíjení na konektoru. **⚠️ Neověřeno na reálném voze — viz níže.** entity_id je lokalizované (jako u `number`) — ověř ve *States*. |
@@ -228,6 +230,66 @@ přepojování kabelu. **Ale jen když auto nabíjení přijme.**
 > **Proč se port uvolňuje (od v0.6.0):** wallbox si pamatuje poslední endpoint a připojuje se tam bez ohledu na to, kdo broadcastuje. Když WS server dál poslouchal, HA jeho spojení přijímal a neobsluhoval → hromadily se desítky spojení ve `FIN_WAIT1` a link byl mrtvý, dokud nevypršely TCP timeouty (~3 min). Do v0.5.4 to postihovalo i samotný toggle `off`→`on`.
 
 Switch najdeš v **Settings → Devices & Services → S-charge Wallbox → Configuration entities** (kategorie CONFIG).
+
+> **Od 1.1.0** je „Můstek HA“ jen zkratka k selectu [Připojení wallboxu](#připojení-wallboxu-wi-fi--ble-most--vypnuto):
+> `off` přepne na **Vypnuto**, `on` vrátí **poslední zvolené připojení** (Wi-Fi přímo nebo BLE most).
+> Stav se nově pamatuje i přes restart HA.
+
+### Select
+
+| Entity | Stavy | Popis |
+|---|---|---|
+| `select.wallbox_s_charge_pripojeni_wallboxu` (CS) / `select.wallbox_s_charge_wallbox_connection` (EN) | `wifi` *(default)* / `ble` / `off` | Kudy HA s wallboxem mluví — viz níže. entity_id je lokalizované, ověř ve *States*. |
+
+### Připojení wallboxu (Wi-Fi / BLE most / Vypnuto)
+
+Select **„Připojení wallboxu“** (od 1.1.0, kategorie CONFIG) je **jediný zdroj pravdy**
+o tom, kudy HA s wallboxem mluví — i pro displej s BLE mostem:
+
+| Volba | Klíč | Co dělá |
+|---|---|---|
+| **Wi-Fi přímo** | `wifi` | Dosavadní chování: WS server (port 41515) + UDP broadcast, wallbox se připojuje po Wi-Fi. Výchozí i po upgradu. |
+| **BLE most (displej)** | `ble` | WS server ani broadcast neběží (port je volný). Data i příkazy jdou přes **MQTT displeje** (ESP32-S3), který s wallboxem mluví po BLE; výsledky příkazů se berou z jeho `last_cmd`. |
+| **Vypnuto** | `off` | Nic neběží, wallbox je volný pro mobilní aplikaci S-charge. Entity jsou `unavailable`. |
+
+Wi-Fi a BLE wallboxu se navzájem vylučují, proto integrace **vždy vynucuje stav
+displeje** podle zvolené volby (`<prefix>/release/set`, QoS 1, bez retain):
+`wifi` a `off` → `ON` (displej pustí BLE), `ble` → `OFF`. Posílá ho při každé
+změně volby, při startu integrace/HA, pokaždé když displej přejde na
+`<prefix>/status = online` (restart nebo nové připojení k MQTT) a když
+`<prefix>/release/state` volbě neodpovídá. Bez integrace MQTT se v režimu
+`wifi`/`off` nic neposílá (a nic nehlásí). Do BLE se nejdřív uvolní port a pak
+displej dostane `OFF`; z BLE na Wi-Fi nejdřív `ON`, pak se port zabere.
+
+**BLE most potřebuje:**
+- vestavěnou integraci **MQTT** v HA (bez ní volba „BLE most“ skončí chybou a
+  připojení zůstane beze změny; režim Wi-Fi MQTT nepotřebuje),
+- displej připojený ke stejnému brokeru — kontrakt témat je v repu displeje
+  (`WallBox/displej/docs/mqtt.md`); **prefix témat** se nastavuje v
+  *Settings → Devices & Services → S-charge Wallbox → Configure* (výchozí `wallboxdisplej`).
+
+**Automatizace:** volby jsou klíče `wifi` / `ble` / `off`:
+
+```yaml
+action: select.select_option
+target:
+  entity_id: select.wallbox_s_charge_pripojeni_wallboxu
+data:
+  option: ble
+```
+
+**Chování v režimu BLE:**
+- entity jsou stejné jako po Wi-Fi (stejná `entity_id`, stejná pravidla — přepínač
+  nabíjení `on` jen pro `charging`, proud `unknown` mimo session, 60 s hájení po Startu);
+- dostupnost = displej `status` online **a** `wallbox/avail` online **a** od displeje
+  chodí živé zprávy; když displej nebo broker mlčí déle než **150 s**, entity přejdou
+  na `unavailable` (displej bez auta posílá jen `avail` a `dev` á 60 s, proto ne 60 s
+  jako watchdog Wi-Fi — ten by na jejich zpoždění kmital; stáří samotných dat
+  wallboxu hlídá displej a hlásí ho přes `avail`);
+- Start i nastavení proudu posílají `current/set` s proudem z HA (= `Authorize Start`,
+  **zakládá session**, stejně jako po Wi-Fi); Stop posílá `charging/set OFF`;
+- po startu HA jsou entity až do první zprávy `dev` (nejvýš ~1 min) nedostupné a
+  stav konektorů je `unknown`, dokud displej nepošle `c1`/`c2` (posílá je při změně).
 
 #### Zámek a Plug-and-Charge (od v0.7.0)
 

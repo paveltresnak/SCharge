@@ -11,7 +11,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
+from .const import DOMAIN, MODE_OFF
 from .coordinator import SchargeCoordinator
 from .entity import SchargeEntity
 
@@ -71,15 +71,16 @@ async def async_setup_entry(
 
 
 class SchargeBridgeSwitch(SchargeEntity, SwitchEntity):
-    """Bridge on/off — vypni abys uvolnil wallbox pro mobilní aplikaci.
+    """Můstek HA on/off — vypni, abys uvolnil wallbox pro mobilní aplikaci.
 
-    Wallbox drží pouze jednu aktivní WebSocket session. Když je HA
-    připojený, mobilní aplikace (S-charge) se nepřipojí. Přepnutím
-    tohoto switche na OFF zastaví HA UDP broadcast a zavře aktivní
-    WS — wallbox pak akceptuje připojení od mobilu.
+    Wallbox drží pouze jednu aktivní session; když je připojený k HA (po Wi-Fi
+    nebo přes BLE displeje), mobilní aplikace S-charge se nepřipojí.
 
-    Zpátky na ON → HA obnoví broadcast, wallbox se do cca 3 s vrátí
-    k HA (pokud právě není v konverzaci s mobilem).
+    Od 1.1.0 jen zkratka k selectu „Připojení wallboxu“ (zůstává kvůli
+    automatizacím, `unique_id` beze změny):
+    - OFF → režim `off` (WS server a broadcast stojí, displej dostane
+      `release ON`), wallbox akceptuje připojení od mobilu,
+    - ON  → poslední aktivní režim (`wifi` nebo `ble`).
     """
 
     _attr_has_entity_name = True
@@ -93,7 +94,7 @@ class SchargeBridgeSwitch(SchargeEntity, SwitchEntity):
 
     @property
     def is_on(self) -> bool:
-        return self.coordinator.bridge_enabled
+        return self.coordinator.mode != MODE_OFF
 
     @property
     def available(self) -> bool:
@@ -102,13 +103,14 @@ class SchargeBridgeSwitch(SchargeEntity, SwitchEntity):
         return True
 
     async def async_turn_on(self, **kwargs) -> None:
-        _LOGGER.info("Bridge switch ON — resuming HA WS bridge")
-        await self.coordinator.resume_bridge()
+        mode = self.coordinator.last_active_mode
+        _LOGGER.info("Bridge switch ON — připojení wallboxu → %s", mode)
+        await self.coordinator.async_set_mode(mode)
         self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs) -> None:
-        _LOGGER.info("Bridge switch OFF — pausing HA WS bridge (freeing for mobile app)")
-        await self.coordinator.pause_bridge()
+        _LOGGER.info("Bridge switch OFF — wallbox volný pro mobilní aplikaci")
+        await self.coordinator.async_set_mode(MODE_OFF)
         self.async_write_ha_state()
 
 
