@@ -7,10 +7,22 @@ Běží jako background task v HA eventloop:
 - Auto-ACK příchozích mt=5 zpráv
 - Dispatch stavu entitám přes async_dispatcher_send
 
+Režimy připojení (select „Připojení wallboxu“, uložené v entry.options):
+- `wifi` — výše popsaný WS server + UDP broadcast (dnešní chování),
+- `ble`  — WS server ani broadcast neběží (port uvolněný); data i příkazy jdou
+  přes MQTT displeje ESP32-S3, který s wallboxem mluví po BLE (`MqttLink`),
+- `off`  — nic neběží, wallbox je volný pro mobilní aplikaci.
+Select je jediný zdroj pravdy i pro displej: integrace vždy vynucuje jeho
+`release` (wifi/off → `ON` = displej pustí BLE, ble → `OFF`) — při startu,
+při změně režimu, při návratu displeje online a při nesouhlasném
+`release/state`. Bez integrace MQTT se v režimu wifi/off prostě nic neposílá.
+
 Podporované TX příkazy (volané z entity):
 - send_loadbalance(value_watts)
 - send_electronic_lock(connector_id, purpose)
 - send_pnc_set(connector_id, purpose)
+- send_authorize(connector_id, purpose, current)
+V režimu `ble` se posílají přes MQTT a výsledek je `res` z `last_cmd` displeje.
 """
 import asyncio
 import json
@@ -21,11 +33,19 @@ import time
 import websockets
 
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .const import (
     ACK_TIMEOUT,
+    CONF_CONNECTION,
+    CONF_CONNECTION_LAST,
     CONF_HOST,
+    CONNECTION_MODES,
+    DEFAULT_MQTT_PREFIX,
+    MODE_BLE,
+    MODE_OFF,
+    MODE_WIFI,
     WATCHDOG_COOLDOWN,
     WATCHDOG_INTERVAL,
     WATCHDOG_STALE,
@@ -37,6 +57,7 @@ from .const import (
     SIGNAL_UPDATE,
     WS_SUBPROTOCOL,
 )
+from .mqtt_link import MqttLink
 from .protocol import Message, ProtocolState, chunk_message
 from .actions import (
     DeviceData,
@@ -80,6 +101,9 @@ class SchargeCoordinator:
         broadcast_addr: str = DEFAULT_BROADCAST_ADDR,
         broadcast_port: int = DEFAULT_BROADCAST_PORT,
         broadcast_interval: float = DEFAULT_BROADCAST_INTERVAL,
+        mode: str = MODE_WIFI,
+        last_active_mode: str = MODE_WIFI,
+        mqtt_prefix: str = DEFAULT_MQTT_PREFIX,
     ) -> None:
         self.hass = hass
         self.entry_id = entry_id
@@ -145,20 +169,59 @@ class SchargeCoordinator:
         # ProtocolState pro správu uniqueId a state tracking
         self._proto = ProtocolState(charge_box_sn=serial, user_id="1")
 
+        # Režim připojení (wifi / ble / off) a poslední režim jiný než off
+        # (kam se vrací „Můstek HA“ = on).
+        self._mode = mode if mode in CONNECTION_MODES else MODE_WIFI
+        self._last_active_mode = (last_active_mode
+                                  if last_active_mode in (MODE_WIFI, MODE_BLE)
+                                  else MODE_WIFI)
+        if self._mode != MODE_OFF:
+            self._last_active_mode = self._mode
+
+        # BLE most přes MQTT displeje. Běží (je-li MQTT) ve všech režimech:
+        # data bere koordinátor jen v `ble`, ale `release` displeje se vynucuje
+        # vždy.
+        self.mqtt_prefix = mqtt_prefix
+        self._mqtt = MqttLink(hass, mqtt_prefix, self._on_mqtt_change)
+
     # ─── Lifecycle ─────────────────────────────────────────────────────────────
 
     async def async_start(self) -> None:
-        """Spustit WS server + UDP broadcast loop."""
-        _LOGGER.info("Starting SchargeCoordinator on port %d (SN=%s)",
-                     self.ws_port, self.serial)
-        await self._start_ws_server()
+        """Spustit transport podle uloženého režimu a vynutit `release` displeje.
 
-        # UDP broadcast loop (jen pokud je bridge zapnutý)
-        if self._bridge_enabled:
-            self._start_broadcast_task()
+        wifi → WS server + UDP broadcast, displej `release ON` (až bude MQTT);
+        ble  → WS ani broadcast se nespustí (port volný), MQTT + `release OFF`;
+        off  → nic se nespouští, displej `release ON`.
+        """
+        _LOGGER.info("Starting SchargeCoordinator (SN=%s), režim %s",
+                     self.serial, self._mode)
+        if self._mode == MODE_WIFI:
+            await self._start_ws_server()
+            # UDP broadcast loop (jen pokud je bridge zapnutý)
+            if self._bridge_enabled:
+                self._start_broadcast_task()
+        else:
+            self._bridge_enabled = False
 
-        # Watchdog mrtvého linku — běží pořád, sám si hlídá stav bridge
+        await self._mqtt.set_release_target(self._mode != MODE_BLE)
+        if self._mode == MODE_BLE:
+            if not await self._mqtt.start():
+                _LOGGER.error(
+                    "Režim BLE most, ale integrace MQTT není k dispozici — entity "
+                    "zůstanou nedostupné. Nastav integraci MQTT, nebo přepni "
+                    "„Připojení wallboxu“ na Wi-Fi přímo.")
+        else:
+            # Bez MQTT (nebo než naběhne) se release prostě neposílá; start na
+            # pozadí, ať čekání na MQTT klienta nebrzdí start integrace.
+            self._start_mqtt_background()
+
+        # Watchdog — běží pořád, sám si hlídá režim a stav bridge
         self._start_watchdog_task()
+
+    def _start_mqtt_background(self) -> None:
+        if not self._mqtt.started:
+            self.hass.async_create_background_task(
+                self._mqtt.start(), name=f"{DOMAIN}_mqtt_{self.entry_id}")
 
     async def _start_ws_server(self) -> None:
         """Internal: nastartovat WS server (obsadit port), pokud neběží."""
@@ -223,6 +286,12 @@ class SchargeCoordinator:
         while True:
             await asyncio.sleep(WATCHDOG_INTERVAL)
             try:
+                if not self._mqtt.started:
+                    # MQTT mohlo naběhnout až po nás → dohnat odběr a release.
+                    await self._mqtt.start()
+                if self._mode == MODE_BLE:
+                    self._mqtt.refresh()  # stárnutí dat displeje; WS se nehlídá
+                    continue
                 if not self._bridge_enabled:
                     continue          # uživatel chce mít wallbox uvolněný pro mobil
                 if self._ws is None or self.last_update is None:
@@ -284,7 +353,96 @@ class SchargeCoordinator:
 
     @property
     def bridge_enabled(self) -> bool:
+        """Běží Wi-Fi transport (WS server + broadcast)?"""
         return self._bridge_enabled
+
+    # ─── Režim připojení ───────────────────────────────────────────────────
+
+    @property
+    def mode(self) -> str:
+        return self._mode
+
+    @property
+    def last_active_mode(self) -> str:
+        """Poslední režim jiný než `off` — kam se vrací „Můstek HA“ = on."""
+        return self._last_active_mode
+
+    async def async_set_mode(self, mode: str) -> None:
+        """Přepnout režim připojení (select „Připojení wallboxu“).
+
+        Pořadí je důležité: Wi-Fi a BLE wallboxu se vylučují. Do BLE se nejdřív
+        uvolní port 41515 a teprve pak displej dostane `release OFF`; z BLE na
+        Wi-Fi nejdřív `release ON` (displej pustí BLE) a pak se zabere port.
+        BLE bez MQTT → HomeAssistantError a nic se nezmění.
+        """
+        if mode not in CONNECTION_MODES:
+            raise ValueError(f"neznámý režim připojení {mode!r}")
+        old = self._mode
+        if mode == old:
+            if mode == MODE_BLE and not self._mqtt.started:
+                await self._start_ble_or_raise()
+                self._on_mqtt_change()
+            return
+
+        if mode == MODE_BLE:
+            await self._start_ble_or_raise()
+
+        _LOGGER.info("Připojení wallboxu: %s → %s", old, mode)
+        # Opustit starý režim
+        if old == MODE_WIFI:
+            await self.pause_bridge()
+        # Vstoupit do nového
+        if mode == MODE_WIFI:
+            await self._mqtt.set_release_target(True)
+            await self.resume_bridge()
+        elif mode == MODE_BLE:
+            self._mqtt.clear_data()       # žádná data z minulé BLE session
+            await self._mqtt.set_release_target(False)
+        else:
+            await self._mqtt.set_release_target(True)
+        if mode != MODE_BLE:
+            self._start_mqtt_background()  # release dorazí, až bude MQTT
+
+        self._mode = mode
+        if mode != MODE_OFF:
+            self._last_active_mode = mode
+
+        self.device_data = None
+        self.synchro_status = None
+        self.synchro_data = None
+        self.nwire = None
+        self.connected = False
+
+        entry = self.hass.config_entries.async_get_entry(self.entry_id)
+        if entry is not None:
+            self.hass.config_entries.async_update_entry(entry, options={
+                **entry.options,
+                CONF_CONNECTION: self._mode,
+                CONF_CONNECTION_LAST: self._last_active_mode,
+            })
+        self._notify_entities()
+
+    async def _start_ble_or_raise(self) -> None:
+        if not await self._mqtt.start():
+            raise HomeAssistantError(
+                "BLE most potřebuje integraci MQTT (a displej připojený k brokeru). "
+                "Integrace MQTT není nastavená nebo nedostupná — připojení wallboxu "
+                "zůstává beze změny.")
+
+    def _on_mqtt_change(self) -> None:
+        """Změna stavu z MQTT displeje — platí jen v režimu `ble`."""
+        if self._mode != MODE_BLE:
+            return
+        self.connected = self._mqtt.online
+        (self.synchro_data, self.synchro_status,
+         self.device_data, self.nwire) = self._mqtt.state.build()
+        self.last_update = self._mqtt.last_rx
+        self._log_status_transitions()
+        for cid in (1, 2):
+            cur = self._mqtt.state.authorized_current(cid)
+            if cur is not None:
+                self.last_authorized_current[cid] = cur
+        self._notify_entities()
 
     def _start_broadcast_task(self) -> None:
         """Internal: spustit broadcast task, pokud neběží."""
@@ -366,6 +524,7 @@ class SchargeCoordinator:
         # 3. Close WS server with timeout
         await self._stop_ws_server()
         self._fail_pending_acks("coordinator stopped")
+        self._mqtt.stop()
         self.connected = False
         self._notify_entities()
 
@@ -655,8 +814,23 @@ class SchargeCoordinator:
         bits = [f"k{cid}={self.connector_status(cid) or '?'}" for cid in (1, 2)]
         return ", ".join(bits)
 
+    async def _ble_command(self, cmd: str, connector: int, value: int) -> bool:
+        """Příkaz přes displej (režim ble). True jen pro `res == "ok"`."""
+        _LOGGER.info("TX BLE %s(c=%d, %d)", cmd, connector, value)
+        res = await self._mqtt.command(cmd, connector, value)
+        if res != "ok":
+            _LOGGER.warning("Příkaz přes BLE most %s(c=%d, %d) neprošel: res=%s. "
+                            "Stav konektorů: %s.", cmd, connector, value, res,
+                            self.status_summary())
+        return res == "ok"
+
     async def send_loadbalance(self, watts: int) -> bool:
         """Poslat LoadBalance příkaz. Vrací potvrzení wallboxu."""
+        if self._mode == MODE_BLE:
+            ok = await self._ble_command("loadbalance", 0, watts)
+            if ok:
+                self.last_loadbalance_set = watts
+            return ok
         msg = make_load_balance(self._proto, watts)
         _LOGGER.info("TX LoadBalance(%d W) uid=%s", watts, msg.unique_id)
         ok = await self._send_and_wait(msg)
@@ -671,6 +845,17 @@ class SchargeCoordinator:
         current limit — this is how we throttle per-connector amperage for
         PV-driven modulation (more granular than building-level LoadBalance).
         """
+        if self._mode == MODE_BLE:
+            if purpose == "Start":
+                # Stejně jako po Wi-Fi: Authorize Start s proudem (zakládá session).
+                ok = await self._ble_command("current", connector_id, current)
+            elif purpose == "Stop":
+                ok = await self._ble_command("charging", connector_id, 0)
+            else:
+                raise ValueError("purpose must be 'Start' or 'Stop'")
+            if ok:
+                self.last_authorized_current[connector_id] = current
+            return ok
         msg = make_authorize(self._proto, connector_id, purpose, current)
         _LOGGER.info("TX Authorize(c=%d, %s, %d A) uid=%s",
                      connector_id, purpose, current, msg.unique_id)
@@ -681,6 +866,11 @@ class SchargeCoordinator:
 
     async def send_electronic_lock(self, connector_id: int, purpose: str) -> bool:
         """Lock/unlock electronic latch na konektoru. Vrací potvrzení wallboxu."""
+        if self._mode == MODE_BLE:
+            if purpose not in ("lock", "unlock"):
+                raise ValueError("purpose must be 'lock' or 'unlock'")
+            return await self._ble_command("lock", connector_id,
+                                           1 if purpose == "lock" else 0)
         msg = make_electronic_lock(self._proto, connector_id, purpose)
         _LOGGER.info("TX ElectronicLock(c=%d, %s) uid=%s",
                      connector_id, purpose, msg.unique_id)
@@ -688,6 +878,11 @@ class SchargeCoordinator:
 
     async def send_pnc_set(self, connector_id: int, purpose: str) -> bool:
         """Open/close Plug-and-Charge. Vrací potvrzení wallboxu."""
+        if self._mode == MODE_BLE:
+            if purpose not in ("open", "close"):
+                raise ValueError("purpose must be 'open' or 'close'")
+            return await self._ble_command("pnc", connector_id,
+                                           1 if purpose == "open" else 0)
         msg = make_pnc_set(self._proto, connector_id, purpose)
         _LOGGER.info("TX PnCSet(c=%d, %s) uid=%s",
                      connector_id, purpose, msg.unique_id)

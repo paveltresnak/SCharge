@@ -231,6 +231,18 @@ class MqttLinkTest(unittest.TestCase):
         self.assertIsNone(self.link.last_rx)
         self.assertEqual(self.link.state.build(), (None, None, None, None))
 
+    def test_clear_data_necha_odber(self):
+        # Při návratu do BLE nesmí zůstat data z minulé BLE session.
+        self.run_async(self.link.start())
+        self._online()
+        self.link.clear_data()
+        self.assertFalse(self.link.online)
+        self.assertEqual(self.link.state.build(), (None, None, None, None))
+        self.assertTrue(self.link.started)
+        self.assertEqual(set(self.fake.subs), TOPICS)
+        self.fake.fire("wb/wallbox/c1", C1)
+        self.assertTrue(self.link.online)      # status/avail zůstaly
+
     # ─── Vynucení release podle režimu (zdroj pravdy = select v SCharge) ──
 
     def _releases(self):

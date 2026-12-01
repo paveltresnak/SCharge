@@ -135,6 +135,16 @@ class MqttLink:
         if self._pending is not None and not self._pending[3].done():
             self._pending[3].set_result("offline")
 
+    def clear_data(self) -> None:
+        """Zahodit data wallboxu (odběr, status a avail zůstávají).
+
+        Při návratu do režimu BLE: data z minulé BLE session by jinak s čerstvým
+        periodickým `avail` vypadala jako aktuální.
+        """
+        self.state.clear()
+        self._has_data = False
+        self._last_online = False
+
     # ─── Dostupnost ───────────────────────────────────────────────────────
 
     @property

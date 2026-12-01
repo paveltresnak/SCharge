@@ -47,6 +47,7 @@ class FakeLink:
         self.releases: list[bool] = []
         self.commands: list[tuple] = []
         self.refreshed = 0
+        self.cleared = 0
 
     async def start(self) -> bool:
         if not self.available:
@@ -63,6 +64,10 @@ class FakeLink:
 
     def refresh(self) -> None:
         self.refreshed += 1
+
+    def clear_data(self) -> None:
+        self.cleared += 1
+        self.state.clear()
 
     async def command(self, cmd, connector, value) -> str:
         self.commands.append((cmd, connector, value))
