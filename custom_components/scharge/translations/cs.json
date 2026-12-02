@@ -37,6 +37,10 @@
         }
     },
     "entity": {
+        "time": {
+            "display_off_from": {"name": "Displej – vypnout od"},
+            "display_off_to": {"name": "Displej – vypnout do"}
+        },
         "select": {
             "connection": {
                 "name": "Připojení wallboxu",
@@ -91,11 +95,18 @@
             "c_2_pnc_close": {"name": "Konektor 2 - PnC zavřít"}
         },
         "number": {
+            "display_lock_min": {"name": "Displej – zamknout po"},
+            "display_hold_s": {"name": "Displej – podržení pro odemčení"},
+            "display_bl_on": {"name": "Displej – plný jas"},
+            "display_dim_s": {"name": "Displej – ztlumit po"},
+            "display_bl_dim": {"name": "Displej – ztlumený jas"},
             "loadbalance_set": {"name": "Omezení výkonu"},
             "c_1_charge_current": {"name": "Konektor 1 - nabíjecí proud"},
             "c_2_charge_current": {"name": "Konektor 2 - nabíjecí proud"}
         },
         "switch": {
+            "display_lock": {"name": "Displej – automatický zámek"},
+            "display_night": {"name": "Displej – noční vypnutí"},
             "bridge": {"name": "Můstek HA"},
             "c_1_charging": {"name": "Nabíjení konektor 1"},
             "c_2_charging": {"name": "Nabíjení konektor 2"},

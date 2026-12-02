@@ -27,7 +27,7 @@ from .mqtt_map import valid_prefix
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS: list[str] = ["sensor", "binary_sensor", "number", "button", "switch", "select"]
+PLATFORMS: list[str] = ["sensor", "binary_sensor", "number", "button", "switch", "select", "time"]
 
 
 def entry_settings(options) -> tuple[str, str, str]:

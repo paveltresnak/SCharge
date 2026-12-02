@@ -13,6 +13,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN, MODE_OFF
 from .coordinator import SchargeCoordinator
+from .display_entities import DisplayCfgSwitch, entities_of
 from .entity import SchargeEntity
 
 _LOGGER = logging.getLogger(__name__)
@@ -67,6 +68,7 @@ async def async_setup_entry(
             SchargeLockSwitch(coordinator, cid),
             SchargePnCSwitch(coordinator, cid),
         ]
+    entities += entities_of(coordinator, DisplayCfgSwitch)
     async_add_entities(entities)
 
 

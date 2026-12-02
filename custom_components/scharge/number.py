@@ -20,6 +20,7 @@ from .const import (
     LOADBALANCE_STEP,
 )
 from .coordinator import SchargeCoordinator
+from .display_entities import DisplayCfgNumber, entities_of
 from .entity import SchargeEntity
 
 _LOGGER = logging.getLogger(__name__)
@@ -40,6 +41,7 @@ async def async_setup_entry(
         SchargeLoadBalance(coordinator),
         SchargeChargeCurrent(coordinator, 1),
         SchargeChargeCurrent(coordinator, 2),
+        *entities_of(coordinator, DisplayCfgNumber),
     ])
 
 
