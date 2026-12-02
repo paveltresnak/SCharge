@@ -197,6 +197,22 @@ přepojování kabelu. **Ale jen když auto nabíjení přijme.**
 > jemně po 1 A. `load_balance` (W) je hrubý společný strop, který si wallbox stejně
 > sám resetuje zpět na 14600. Reálné nasazení (regulační smyčka) jede přes ampéry.
 
+### Nastavení displeje BLE mostu (config, od 1.2.0)
+
+Na zařízení wallboxu v sekci *Konfigurace*. Mají smysl jen s displejem (firmware ≥ 0.3.0); integrace je
+posílá jako retained JSON na `<prefix>/cfg` (výchozí `wallboxdisplej/cfg`).
+
+| Entita (CS) | Typ | Rozsah | Výchozí | Popis |
+|---|---|---|---|---|
+| Displej – automatický zámek | switch | | `on` | `off` = displej se sám nezamyká |
+| Displej – zamknout po | number | 1–60 min | 1 | doba bez dotyku do zamčení |
+| Displej – podržení pro odemčení | number | 0,5–5 s | 2 | jak dlouho držet ikonu zámku |
+| Displej – plný jas | number | 10–100 % | 100 | jas po dotyku |
+| Displej – ztlumit po | number | 10–600 s | 30 | doba bez dotyku do ztlumení |
+| Displej – ztlumený jas | number | 5–100 % | 30 | |
+| Displej – noční vypnutí | switch | | `on` | v nočním okně místo ztlumení zhasnout |
+| Displej – vypnout od / do | time | | 22:00 / 06:00 | může přes půlnoc; stejný čas = vypnuto |
+
 ### Buttons (ovládání)
 
 | Entity | Akce |

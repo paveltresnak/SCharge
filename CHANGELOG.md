@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 Format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] — 2026-12-02
+
+Nastavení **displeje BLE mostu** přímo z HA. Kdo displej nemá, dostane jen
+9 nových config entit, které nic nedělají (MQTT zpráva se pošle, jen když je
+integrace MQTT).
+
+### Added — config entity „Displej – …“ (na zařízení wallboxu)
+
+| Entita | Typ | Rozsah | Výchozí |
+|---|---|---|---|
+| Displej – automatický zámek | switch | | zapnuto |
+| Displej – zamknout po | number | 1–60 min | 1 |
+| Displej – podržení pro odemčení | number | 0,5–5 s | 2 |
+| Displej – plný jas | number | 10–100 % | 100 |
+| Displej – ztlumit po | number | 10–600 s | 30 |
+| Displej – ztlumený jas | number | 5–100 % | 30 |
+| Displej – noční vypnutí | switch | | zapnuto |
+| Displej – vypnout od / do | time | | 22:00 / 06:00 |
+
+Hodnoty se pamatují přes restart HA a posílají se jako jedna retained zpráva
+`<prefix>/cfg` (2 s po poslední změně, po startu HA jednou za všechny).
+Vyžaduje firmware displeje ≥ 0.3.0; starší displej zprávu ignoruje.
+
 ## [1.1.0] — 2026-12-01
 
 Wallbox jde nově připojit i přes **BLE most** — displej ESP32-S3, který
