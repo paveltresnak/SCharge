@@ -38,6 +38,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .const import (
     ACK_TIMEOUT,
+    DISPLAY_CFG_DEBOUNCE,
     CONF_CONNECTION,
     CONF_CONNECTION_LAST,
     CONF_HOST,
@@ -57,6 +58,7 @@ from .const import (
     SIGNAL_UPDATE,
     WS_SUBPROTOCOL,
 )
+from .display_cfg import DisplayConfig
 from .mqtt_link import MqttLink
 from .protocol import Message, ProtocolState, chunk_message
 from .actions import (
@@ -183,6 +185,12 @@ class SchargeCoordinator:
         # vždy.
         self.mqtt_prefix = mqtt_prefix
         self._mqtt = MqttLink(hass, mqtt_prefix, self._on_mqtt_change)
+
+        # Nastavení displeje (config entity → retained <prefix>/cfg). Entity se
+        # po startu HA obnovují jedna po druhé — debounce z nich udělá jednu zprávu.
+        self.display_cfg = DisplayConfig()
+        self._cfg_timer: asyncio.TimerHandle | None = None
+        self._cfg_task: asyncio.Task | None = None
 
     # ─── Lifecycle ─────────────────────────────────────────────────────────────
 
@@ -506,6 +514,25 @@ class SchargeCoordinator:
         # WS connect nás najde sám přes další broadcast cyklus (3 s)
         self._notify_entities()
 
+    # ─── Nastavení displeje ─────────────────────────────────────────────────────
+
+    def update_display_cfg(self, **changes) -> None:
+        """Změnit pole nastavení displeje; publikace za DISPLAY_CFG_DEBOUNCE s."""
+        unknown = set(changes) - DisplayConfig.keys()
+        if unknown:
+            raise KeyError(f"neznámé nastavení displeje: {sorted(unknown)}")
+        for k, v in changes.items():
+            setattr(self.display_cfg, k, v)
+        if self._cfg_timer is not None:
+            self._cfg_timer.cancel()
+        self._cfg_timer = asyncio.get_running_loop().call_later(
+            DISPLAY_CFG_DEBOUNCE, self._publish_display_cfg)
+
+    def _publish_display_cfg(self) -> None:
+        self._cfg_timer = None
+        self._cfg_task = asyncio.get_running_loop().create_task(
+            self._mqtt.set_display_cfg(self.display_cfg.payload()))
+
     async def async_stop(self) -> None:
         """Zastavit vše. Must not block indefinitely — wallbox often doesn't
         close WS gracefully, so we use timeouts."""
@@ -524,6 +551,9 @@ class SchargeCoordinator:
         # 3. Close WS server with timeout
         await self._stop_ws_server()
         self._fail_pending_acks("coordinator stopped")
+        if self._cfg_timer is not None:
+            self._cfg_timer.cancel()
+            self._cfg_timer = None
         self._mqtt.stop()
         self.connected = False
         self._notify_entities()

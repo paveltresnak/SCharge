@@ -81,3 +81,6 @@ BLE_CMD_TIMEOUT = 12.0
 # na jejich zpoždění kmital. 150 s = jedna ztracená periodická zpráva + rezerva.
 # Čerstvost samotných dat wallboxu (do 60 s) hlídá displej: jinak pošle avail=offline.
 BLE_STALE = 150.0
+
+# Nastavení displeje: po poslední změně config entity počkat (s), pak jedna zpráva <prefix>/cfg
+DISPLAY_CFG_DEBOUNCE = 2.0

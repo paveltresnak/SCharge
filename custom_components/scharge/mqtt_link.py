@@ -87,6 +87,7 @@ class MqttLink:
         self._lock = asyncio.Lock()
         self._pending: tuple | None = None     # (cmd, connector, value, future)
         self._release_target: bool | None = None
+        self._cfg_payload: str | None = None    # nastavení displeje (retained <prefix>/cfg)
         self._tasks: set[asyncio.Task] = set()
 
     # ─── Životní cyklus ───────────────────────────────────────────────────
@@ -116,6 +117,8 @@ class MqttLink:
         _LOGGER.info("MQTT: odebírám témata displeje %s/…", self.prefix)
         if self._release_target is not None:
             await self._publish_release()
+        if self._cfg_payload is not None:
+            await self._publish_cfg()
         return True
 
     def stop(self) -> None:
@@ -290,6 +293,32 @@ class MqttLink:
                             exc_info=True)
             return False
         _LOGGER.info("MQTT: %s/release/set = %s", self.prefix, payload)
+        return True
+
+    # ─── Nastavení displeje ───────────────────────────────────────────────
+
+    async def set_display_cfg(self, payload: str) -> bool:
+        """Nastavení displeje jako retained `<prefix>/cfg`.
+
+        Je-li odběr spuštěný, hned publikuje; jinak až po `start()`.
+        Retained zpráva displeji stačí i po jeho restartu. True = publikováno.
+        """
+        self._cfg_payload = payload
+        if not self.started:
+            return False
+        return await self._publish_cfg()
+
+    async def _publish_cfg(self) -> bool:
+        if self._cfg_payload is None or self._api is None:
+            return False
+        try:
+            await self._api.async_publish(
+                self.hass, f"{self.prefix}/cfg", self._cfg_payload, QOS, True)
+        except Exception:      # noqa: BLE001
+            _LOGGER.warning("MQTT: nastavení displeje se nepodařilo poslat",
+                            exc_info=True)
+            return False
+        _LOGGER.info("MQTT: %s/cfg = %s", self.prefix, self._cfg_payload)
         return True
 
     def _schedule_release(self, why: str) -> None:

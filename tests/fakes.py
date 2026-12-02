@@ -48,6 +48,7 @@ class FakeLink:
         self.commands: list[tuple] = []
         self.refreshed = 0
         self.cleared = 0
+        self.cfgs: list[str] = []
 
     async def start(self) -> bool:
         if not self.available:
@@ -56,6 +57,10 @@ class FakeLink:
             self.started = True
             if self.release_target is not None:
                 self.releases.append(self.release_target)
+        return True
+
+    async def set_display_cfg(self, payload: str) -> bool:
+        self.cfgs.append(payload)
         return True
 
     def stop(self) -> None:
