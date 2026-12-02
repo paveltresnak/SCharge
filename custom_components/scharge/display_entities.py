@@ -53,8 +53,8 @@ class _DisplayCfgEntity(SchargeEntity, RestoreEntity):
         value = self._from_state(last.state) if last is not None else None
         if value is None:
             value = getattr(_DEFAULT, self.cfg_key)
-        # i výchozí hodnota se pošle — displej tak dostane úplné nastavení
-        self.coordinator.update_display_cfg(**{self.cfg_key: value})
+        # i výchozí hodnota se počítá — displej tak dostane úplné nastavení
+        self.coordinator.restore_display_cfg(self.cfg_key, value)
 
 
 class DisplayCfgSwitch(_DisplayCfgEntity, SwitchEntity):

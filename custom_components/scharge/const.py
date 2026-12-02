@@ -84,3 +84,5 @@ BLE_STALE = 150.0
 
 # Nastavení displeje: po poslední změně config entity počkat (s), pak jedna zpráva <prefix>/cfg
 DISPLAY_CFG_DEBOUNCE = 2.0
+# Po startu se čeká, až se obnoví všech 9 entit; nejdéle tolik s (entita vypnutá v registru se neobnoví)
+DISPLAY_CFG_RESTORE_TIMEOUT = 30.0

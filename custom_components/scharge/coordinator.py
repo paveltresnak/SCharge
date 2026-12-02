@@ -39,6 +39,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from .const import (
     ACK_TIMEOUT,
     DISPLAY_CFG_DEBOUNCE,
+    DISPLAY_CFG_RESTORE_TIMEOUT,
     CONF_CONNECTION,
     CONF_CONNECTION_LAST,
     CONF_HOST,
@@ -190,6 +191,7 @@ class SchargeCoordinator:
         # po startu HA obnovují jedna po druhé — debounce z nich udělá jednu zprávu.
         self.display_cfg = DisplayConfig()
         self._cfg_timer: asyncio.TimerHandle | None = None
+        self._cfg_restored: set[str] = set()
         self._cfg_task: asyncio.Task | None = None
 
     # ─── Lifecycle ─────────────────────────────────────────────────────────────
@@ -518,15 +520,35 @@ class SchargeCoordinator:
 
     def update_display_cfg(self, **changes) -> None:
         """Změnit pole nastavení displeje; publikace za DISPLAY_CFG_DEBOUNCE s."""
+        self._set_display_cfg(changes)
+        self._schedule_display_cfg(DISPLAY_CFG_DEBOUNCE)
+
+    def restore_display_cfg(self, key: str, value) -> None:
+        """Hodnota obnovená entitou po startu.
+
+        Publikuje se, až se obnoví všechny entity (pak s debounce), aby displej
+        nedostal zprávu s výchozími hodnotami entit, které ještě nenaběhly;
+        nejpozději po DISPLAY_CFG_RESTORE_TIMEOUT s od první obnovy.
+        """
+        self._set_display_cfg({key: value})
+        self._cfg_restored.add(key)
+        if self._cfg_restored >= DisplayConfig.keys():
+            self._schedule_display_cfg(DISPLAY_CFG_DEBOUNCE)
+        elif self._cfg_timer is None:
+            self._schedule_display_cfg(DISPLAY_CFG_RESTORE_TIMEOUT)
+
+    def _set_display_cfg(self, changes: dict) -> None:
         unknown = set(changes) - DisplayConfig.keys()
         if unknown:
             raise KeyError(f"neznámé nastavení displeje: {sorted(unknown)}")
         for k, v in changes.items():
             setattr(self.display_cfg, k, v)
+
+    def _schedule_display_cfg(self, delay: float) -> None:
         if self._cfg_timer is not None:
             self._cfg_timer.cancel()
         self._cfg_timer = asyncio.get_running_loop().call_later(
-            DISPLAY_CFG_DEBOUNCE, self._publish_display_cfg)
+            delay, self._publish_display_cfg)
 
     def _publish_display_cfg(self) -> None:
         self._cfg_timer = None

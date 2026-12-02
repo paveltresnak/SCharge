@@ -22,11 +22,16 @@ class _Coord:
     def __init__(self):
         self.display_cfg = DisplayConfig()
         self.calls = []
+        self.restored = []
 
     def update_display_cfg(self, **kw):
         self.calls.append(kw)
         for k, v in kw.items():
             setattr(self.display_cfg, k, v)
+
+    def restore_display_cfg(self, key, value):
+        self.restored.append({key: value})
+        setattr(self.display_cfg, key, value)
 
 
 def _all(c):
@@ -92,16 +97,16 @@ class EntitiesTest(unittest.TestCase):
         _restore(self.e["dim_s"], "120.0")
         _restore(self.e["lock"], "off")
         _restore(self.e["off_to"], "05:15:00")
-        self.assertEqual(self.c.calls, [{"dim_s": 120}, {"lock": False}, {"off_to": "05:15"}])
+        self.assertEqual(self.c.restored, [{"dim_s": 120}, {"lock": False}, {"off_to": "05:15"}])
 
     def test_restore_missing_publishes_default(self):
         for st in (None, "unknown", "unavailable", "abc", "999"):
-            self.c.calls.clear()
+            self.c.restored.clear()
             _restore(self.e["bl_on"], st)
-            self.assertEqual(self.c.calls, [{"bl_on": 100}], st)
-        self.c.calls.clear()
+            self.assertEqual(self.c.restored, [{"bl_on": 100}], st)
+        self.c.restored.clear()
         _restore(self.e["off_from"], "nonsense")
-        self.assertEqual(self.c.calls, [{"off_from": "22:00"}])
+        self.assertEqual(self.c.restored, [{"off_from": "22:00"}])
 
 
 if __name__ == "__main__":

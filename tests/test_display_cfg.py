@@ -83,6 +83,36 @@ class DebounceTest(unittest.TestCase):
         self.assertIn('"night":false', c._mqtt.cfgs[0])
         self.assertEqual(c.display_cfg.bl_on, 18)
 
+    def test_restore_waits_for_all(self):
+        c = _coord()
+        keys = sorted(DisplayConfig.keys())
+
+        async def go():
+            with mock.patch.object(coord_mod, "DISPLAY_CFG_DEBOUNCE", 0.02),                  mock.patch.object(coord_mod, "DISPLAY_CFG_RESTORE_TIMEOUT", 5):
+                for k in keys[:-1]:
+                    c.restore_display_cfg(k, getattr(DisplayConfig(), k))
+                c.restore_display_cfg("off_from", "23:00")
+                await asyncio.sleep(0.1)
+                self.assertEqual(c._mqtt.cfgs, [])          # chybí jedna entita
+                c.restore_display_cfg(keys[-1], getattr(DisplayConfig(), keys[-1]))
+                await asyncio.sleep(0.1)
+        asyncio.run(go())
+        self.assertEqual(len(c._mqtt.cfgs), 1)
+        self.assertIn('"off_from":"23:00"', c._mqtt.cfgs[0])
+
+    def test_restore_fallback_timeout(self):
+        c = _coord()
+
+        async def go():
+            with mock.patch.object(coord_mod, "DISPLAY_CFG_DEBOUNCE", 0.02),                  mock.patch.object(coord_mod, "DISPLAY_CFG_RESTORE_TIMEOUT", 0.1):
+                c.restore_display_cfg("bl_on", 50)          # ostatní entity vypnuté v registru
+                await asyncio.sleep(0.05)
+                self.assertEqual(c._mqtt.cfgs, [])
+                await asyncio.sleep(0.1)
+        asyncio.run(go())
+        self.assertEqual(len(c._mqtt.cfgs), 1)
+        self.assertIn('"bl_on":50', c._mqtt.cfgs[0])
+
     def test_unknown_key(self):
         c = _coord()
         with self.assertRaises(KeyError):
