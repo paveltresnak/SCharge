@@ -5,15 +5,17 @@ All notable changes to this project will be documented in this file.
 Format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.2.1] — 2026-12-04
 
 ### Opraveno
 - **Most BLE (displej):** před prvními daty po restartu displeje nebo po obnovení BLE spojení
   je telemetrie konektorů neznámá, ne nulová. Dřív HA viděl na chvíli 0 V / 0 kW / 0 kWh a energie
   session (`total_increasing`) se po návratu skutečné hodnoty v dlouhodobých statistikách započítala
-  podruhé. Plně funguje s firmwarem displeje ≥ 0.3.4 (posílá `null`).
+  podruhé. Telemetrie se sestaví, až mají data oba konektory (displej je posílá ve dvou zprávách,
+  jinak by energie mezi nimi krátce spadla na 0). Plně funguje s firmwarem displeje ≥ 0.3.4 (posílá `null`).
 - **Nastavení displeje:** po startu HA se `wallboxdisplej/cfg` publikuje až po obnovení všech config
   entit (nejdéle 30 s), ne s výchozími hodnotami.
+- `hacs.json` uvádí i platformu `time`.
 
 ## [1.2.0] — 2026-12-02
 
