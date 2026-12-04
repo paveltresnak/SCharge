@@ -116,7 +116,10 @@ class MqttState:
         """(SynchroData, SynchroStatus, DeviceData, NWireToDics); None = ještě nepřišlo."""
         sd = ss = dd = nw = None
         dev = self._dev or {}
-        if self._conn:
+        # Telemetrie jen se skutečnými daty: displej před prvními SynchroData (po startu / obnovení BLE)
+        # posílá u/i/p/e/t = null – nuly by HA započítal jako reset energie (total_increasing).
+        have_tel = any(_num(c.get("e")) is not None for c in self._conn.values())
+        if self._conn and have_tel:
             sd = SynchroData({
                 "connectorMain": self._telemetry(1),
                 "connectorVice": self._telemetry(2),
@@ -126,6 +129,7 @@ class MqttState:
                     "power": _num(dev.get("mp")),
                 }),
             })
+        if self._conn:
             ss = SynchroStatus({
                 "connectorMain": self._status(1),
                 "connectorVice": self._status(2),

@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 Format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Opraveno
+- **Most BLE (displej):** před prvními daty po restartu displeje nebo po obnovení BLE spojení
+  je telemetrie konektorů neznámá, ne nulová. Dřív HA viděl na chvíli 0 V / 0 kW / 0 kWh a energie
+  session (`total_increasing`) se po návratu skutečné hodnoty v dlouhodobých statistikách započítala
+  podruhé. Plně funguje s firmwarem displeje ≥ 0.3.4 (posílá `null`).
+
 ## [1.2.0] — 2026-12-02
 
 Nastavení **displeje BLE mostu** přímo z HA. Kdo displej nemá, dostane jen

@@ -86,11 +86,26 @@ class MqttStateTest(unittest.TestCase):
         s.set_connector(1, {"st": None})
         sd, ss, dd, _ = s.build()
         self.assertIsNone(ss.connector_main.charge_status)
-        self.assertEqual(sd.connector_main.voltage, 0.0)
+        self.assertIsNone(sd)                      # bez telemetrie neznámo, ne nuly
         s.set_device({"lb": None, "sw": None})
         _, _, dd, nw = s.build()
         self.assertEqual(dd.load_balance, 0)
         self.assertFalse(dd.connector_main.lock_status)
+
+    def test_null_telemetrie(self):
+        # Displej ≥ 0.3.4 posílá před prvními daty (po startu / obnovení BLE) u/i/p/e/t = null.
+        # Telemetrie pak musí být neznámá, ne nuly – jinak total_increasing energie spadne na 0 a HA
+        # ji při návratu započítá podruhé.
+        s = MqttState()
+        bez = {**C1, "u": None, "i": None, "p": None, "e": None, "t": None}
+        s.set_connector(1, bez)
+        s.set_connector(2, bez)
+        sd, ss, _, _ = s.build()
+        self.assertIsNone(sd)
+        self.assertIsNotNone(ss)
+        s.set_connector(1, C1)
+        sd, _, _, _ = s.build()
+        self.assertEqual(sd.connector_main.electric_work, 3.25)
 
     def test_skutecne_zpravy_z_provozu(self):
         # Ověřené zprávy z provozu 2026-12-01 (p v kW, bez auta).
