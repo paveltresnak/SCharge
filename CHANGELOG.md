@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   je telemetrie konektorů neznámá, ne nulová. Dřív HA viděl na chvíli 0 V / 0 kW / 0 kWh a energie
   session (`total_increasing`) se po návratu skutečné hodnoty v dlouhodobých statistikách započítala
   podruhé. Plně funguje s firmwarem displeje ≥ 0.3.4 (posílá `null`).
+- **Nastavení displeje:** po startu HA se `wallboxdisplej/cfg` publikuje až po obnovení všech config
+  entit (nejdéle 30 s), ne s výchozími hodnotami.
 
 ## [1.2.0] — 2026-12-02
 
