@@ -118,7 +118,7 @@ class MqttState:
         dev = self._dev or {}
         # Telemetrie jen se skutečnými daty: displej před prvními SynchroData (po startu / obnovení BLE)
         # posílá u/i/p/e/t = null – nuly by HA započítal jako reset energie (total_increasing).
-        have_tel = any(_num(c.get("e")) is not None for c in self._conn.values())
+        have_tel = all(_num(self._conn.get(n, {}).get("e")) is not None for n in (1, 2))  # c1/c2 jsou dvě zprávy
         if self._conn and have_tel:
             sd = SynchroData({
                 "connectorMain": self._telemetry(1),

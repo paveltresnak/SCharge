@@ -12,11 +12,16 @@ DEV = {"lb": 14600, "total": 4229, "sessions": 3, "wifi_rssi": -50, "sw": "S1", 
        "evse": "EU", "nwire": True, "nwire_closed": False, "mu": 230.1, "mi": 1.5, "mp": 0.3}
 
 
+# Displej posílá vždy oba konektory; telemetrie se staví, až mají oba číselné `e`.
+C2_IDLE = {"e": 0.0, "st": None}
+
+
 class MqttStateTest(unittest.TestCase):
 
     def test_konektor(self):
         s = MqttState()
         s.set_connector(1, C1)
+        s.set_connector(2, C2_IDLE)
         sd, ss, dd, nw = s.build()
         c = sd.connector_main
         self.assertEqual(c.voltage, 414.6)
@@ -34,6 +39,7 @@ class MqttStateTest(unittest.TestCase):
     def test_zarizeni(self):
         s = MqttState()
         s.set_connector(1, C1)
+        s.set_connector(2, C2_IDLE)
         s.set_device(DEV)
         sd, ss, dd, nw = s.build()
         self.assertEqual(dd.load_balance, 14600)
@@ -104,8 +110,24 @@ class MqttStateTest(unittest.TestCase):
         self.assertIsNone(sd)
         self.assertIsNotNone(ss)
         s.set_connector(1, C1)
+        self.assertIsNone(s.build()[0])            # konektor 2 ještě bez dat
+        s.set_connector(2, C2_IDLE)
         sd, _, _, _ = s.build()
         self.assertEqual(sd.connector_main.electric_work, 3.25)
+
+    def test_null_po_zpravach(self):
+        # Reálné pořadí: c1 a c2 jsou dvě zprávy a build() běží po každé. Auto na konektoru 2 (12,3 kWh):
+        # energie konektoru 2 nesmí nikdy ukázat 0.0 (reset total_increasing), jen hodnotu nebo neznámo.
+        s = MqttState()
+        c2 = {**C1, "e": 12.3}
+        s.set_connector(1, {**C1, "e": 0.0})
+        s.set_connector(2, c2)
+        bez = {"u": None, "i": None, "p": None, "e": None, "t": None, "st": "charging", "plug": True}
+        for n, data in ((1, {**C1, **bez}), (2, {**c2, **bez}), (1, {**C1, "e": 0.0}), (2, c2)):
+            s.set_connector(n, data)
+            sd = s.build()[0]
+            if sd is not None:
+                self.assertEqual(sd.connector_vice.electric_work, 12.3)
 
     def test_skutecne_zpravy_z_provozu(self):
         # Ověřené zprávy z provozu 2026-12-01 (p v kW, bez auta).
@@ -113,6 +135,7 @@ class MqttStateTest(unittest.TestCase):
         s.set_connector(1, {"u": 416.2, "i": 0.00, "p": 0.00, "e": 0.000, "t": "0:0:0",
                             "st": "idle", "plug": False, "lock": False, "pnc": True,
                             "cur": None, "chg": "OFF"})
+        s.set_connector(2, C2_IDLE)
         s.set_device({"lb": 14600, "total": 62951, "sessions": 63, "wifi_rssi": -55,
                       "sw": "E3P3_H_1.1.1_R5190", "hw": "E3P3_V1.00", "evse": "EU",
                       "nwire": True, "nwire_closed": False, "mu": 0.0, "mi": 0.00, "mp": 0.0})
